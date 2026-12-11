@@ -1,0 +1,5 @@
+# Pinned so the build makes the same bytes everywhere (shapely 2.2.0 carries GEOS 3.14.1).
+fonttools==4.69.1
+shapely==2.2.0
+numpy==2.5.3
+brotli==1.2.1

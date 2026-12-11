@@ -1,0 +1,61 @@
+# Builds the font on every push and pull request, and fails if dist/ isn't what the sources make, or if
+# fontbakery finds a FAIL. dist/ is committed: the website takes it from each release through jsDelivr.
+# (fontbakery's monospace check is skipped: a font of Graflect alone has one ASCII glyph, the space, so it
+# looks monospaced to it.)
+#
+# A push to main releases itself, the way Selyodka, CLAUDE and Standard do: if what makes the font changed
+# since the latest release, the next version is set in build/build.py (1.000 -> 1.001), the font is built as
+# that version and committed, tagged vX.YYY and published as a release with Garaflect.ttf, .woff2 and the
+# licence attached. pelmeniboiler.github.io takes the latest release at its next build.
+name: build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.ref) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - run: pip install -r requirements.txt fontbakery
+      - run: python3 build/build.py
+      - name: dist/ matches the sources
+        run: git diff --exit-code -- dist/
+      - run: fontbakery check-universal dist/Garaflect.ttf -l FAIL -x opentype/monospace
+      - uses: actions/upload-artifact@v4
+        with: { name: Garaflect, path: dist/ }
+
+      - name: Tag and release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          files="dist/Garaflect.ttf dist/Garaflect.woff2 dist/Garaflect-LICENSE.txt"
+          last=$(git tag -l 'v*' --sort=-v:refname | head -1)
+          # A release when what makes the font (its sources, the build, the licence) changed since the last one.
+          if [ -n "$last" ] && git diff --quiet "$last" HEAD -- sources/ build/ LICENSE requirements.txt; then
+            echo "The font is unchanged since $last: no release."
+          else
+            v=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' build/build.py)
+            if git rev-parse -q --verify "refs/tags/v$v" >/dev/null; then
+              v=$(python3 -c "import sys; a, b = sys.argv[1].lstrip('v').split('.'); print(f'{a}.{int(b) + 1:03d}')" "$last")
+              sed -i "s/^VERSION = \".*\"/VERSION = \"$v\"/" build/build.py
+              python3 build/build.py
+              fontbakery check-universal dist/Garaflect.ttf -l FAIL -x opentype/monospace
+              git add build/build.py dist
+              git commit -m "Garaflect $v: built from ${GITHUB_SHA::7}"
+            fi
+            git tag "v$v"
+            git push origin HEAD:main "v$v"
+            gh release create "v$v" $files --title "Garaflect $v" --notes "Built from ${GITHUB_SHA::7}. $(git log -1 --format=%s "$GITHUB_SHA")"
+          fi
