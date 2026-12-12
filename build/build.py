@@ -4,12 +4,13 @@
     python3 build/build.py            -> dist/Garaflect.ttf, dist/Garaflect.woff2, dist/Garaflect-LICENSE.txt
 
 Garaflect is Graflect (U+ECBF-U+ECED, U+EC71 between words) as a serif in the manner of EB Garamond.
-Each letter's form is traced from Fairfax HD's Graflect (sources/strokes.py: centrelines on Fairfax's
-grid, with what each stroke end does). build/pen.py and build/draw.py draw them: straight strokes at
-solved weights (stems 76, hairlines 28), serifs, fangs and balls. The curved letters that formula could
-not get right are drawn by hand, outline by outline, in sources/hand.py (notation: build/dsl.py).
+Version 2 is drawn by hand, letter by letter: each letter is one outline in sources/outlines/<HEX>.svg
+(Bezier contours, 1000 units per em, y down: y_svg = 600 - y_font, so the baseline is at 600 and the cap
+line at 40; the viewBox's width is the advance). Its form is Fairfax HD's Graflect letter; its style is
+EB Garamond's, with lowercase serifs like the letter ra (Wendy's call). sources/codepoints.json names
+each file's letter. Version 1 (stroke centrelines and a formula pen) is in the history, at tag v1.000.
 """
-import shutil, sys
+import json, re, shutil, sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / 'sources'), str(ROOT / 'build')]
@@ -19,15 +20,16 @@ from fontTools.misc.timeTools import timestampFromString
 from fontTools.ttLib import TTFont, newTable
 from fontTools.ttLib.tables import ttProgram
 from fontTools.ttLib.tables.O_S_2f_2 import Panose
-from strokes import G
-import pen as D4
-import draw as D5
+from fontTools.pens.cu2quPen import Cu2QuPen
+from fontTools.pens.transformPen import TransformPen
+from fontTools.svgLib.path import parse_path
+import pathops
 
-VERSION = "1.000"
-RELEASED = "Fri Dec 11 00:00:00 2026"   # head.created / modified
+VERSION = "2.000"
+RELEASED = "Sat Dec 12 00:00:00 2026"   # head.created / modified
 FAMILY = "Garaflect"
 UPM, ASC, DESC = 1000, 850, 250
-KEEP = {'rä', '4', 'y', 'w'}              # Wendy's favourites, kept as first drawn
+CP = {n: int(u[2:], 16) for n, u in json.loads((ROOT / 'sources' / 'codepoints.json').read_text()).items()}
 
 NAMES = {
     0: "Copyright 2026 Wendy (https://pelmeniboiler.github.io/). Letterforms after Fairfax HD, "
@@ -54,18 +56,32 @@ def notdef():
     return p.glyph()
 
 
+def letter(hexname):
+    """One outline file -> (TrueType glyph, advance). Overlaps and the file's fill rule are resolved
+    into clean non-zero contours, then curves go to quadratics (max error 1 unit)."""
+    svg = (ROOT / 'sources' / 'outlines' / f'{hexname}.svg').read_text()
+    width = float(re.search(r'viewBox="\S+ \S+ ([\d.]+) ', svg).group(1))
+    d = re.search(r' d="([^"]+)"', svg).group(1)
+    rule = re.search(r'fill-rule="([a-z]+)"', svg)
+    path = pathops.Path()
+    path.fillType = pathops.FillType.EVEN_ODD if rule and rule.group(1) == 'evenodd' else pathops.FillType.WINDING
+    parse_path(d, TransformPen(path.getPen(), (1, 0, 0, -1, 0, 600)))     # y down -> y up
+    path.simplify(fix_winding=True, clockwise=True)                          # TrueType: outer contours clockwise
+    pen = TTGlyphPen(None)
+    path.draw(Cu2QuPen(pen, 1.0, reverse_direction=False))
+    return pen.glyph(), round(width)
+
+
 def main():
     empty = TTGlyphPen(None).glyph()
     glyphs = {'.notdef': notdef(), 'space': empty, 'uni00A0': empty, 'uniEC71': empty}
     metrics = {'.notdef': (500, 50), 'space': (230, 0), 'uni00A0': (230, 0), 'uniEC71': (230, 0)}
     cmap = {0x20: 'space', 0xA0: 'uni00A0', 0xEC71: 'uniEC71'}
     order = list(glyphs)
-    for name in G:
-        g = D4.glyph(name) if name in KEEP else D5.glyph(name)
-        x0, y0, x1, y1 = g.bounds
-        pen = TTGlyphPen(None); D4.draw(pen, g, D5.SB - x0)
-        cp = D4.CP[name]; gn = 'uni%04X' % cp
-        glyphs[gn] = pen.glyph(); metrics[gn] = (round(x1 - x0 + 2 * D5.SB), D5.SB)
+    for name, cp in CP.items():
+        gn = 'uni%04X' % cp
+        glyphs[gn], adv = letter('%04X' % cp)
+        metrics[gn] = (adv, 0)                     # left side bearings are set from the outlines below
         cmap[cp] = gn; order.append(gn)
     fb = FontBuilder(UPM, isTTF=True)
     fb.setupGlyphOrder(order); fb.setupCharacterMap(cmap); fb.setupGlyf(glyphs)
@@ -83,6 +99,9 @@ def main():
     font['head'].created = font['head'].modified = timestampFromString(RELEASED)
     yb = [font['glyf'][g] for g in order]
     for g in yb: g.recalcBounds(font['glyf'])
+    for gn in order:
+        g = font['glyf'][gn]
+        font['hmtx'][gn] = (font['hmtx'][gn][0], g.xMin if g.numberOfContours else 0)
     os2.usWinAscent = max(g.yMax for g in yb if g.numberOfContours)
     os2.usWinDescent = max(0, -min(g.yMin for g in yb if g.numberOfContours))
     prep = newTable('prep'); prep.program = ttProgram.Program()
@@ -95,7 +114,7 @@ def main():
     font.save(out / 'Garaflect.ttf', reorderTables=True)
     w = TTFont(out / 'Garaflect.ttf', recalcTimestamp=False); w.flavor = 'woff2'; w.save(out / 'Garaflect.woff2')
     shutil.copyfile(ROOT / 'LICENSE', out / 'Garaflect-LICENSE.txt')
-    print(f'Garaflect {VERSION}: {len(G)} letters')
+    print(f'Garaflect {VERSION}: {len(CP)} letters')
 
 
 if __name__ == '__main__':

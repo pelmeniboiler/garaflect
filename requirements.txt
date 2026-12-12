@@ -1,5 +1,4 @@
-# Pinned so the build makes the same bytes everywhere (shapely 2.2.0 carries GEOS 3.14.1).
+# Pinned so the build makes the same bytes everywhere (skia-pathops 0.9.2 resolves overlaps and fill rules).
 fonttools==4.69.1
-shapely==2.2.0
-numpy==2.5.3
+skia-pathops==0.9.2
 brotli==1.2.1
