@@ -1,6 +1,7 @@
-Copyright (c) 2026, Wendy (https://pelmeniboiler.github.io/), with letterforms drawn by Claude.
-Copyright (c) 2017-2025, Kreative Software (https://www.kreativekorp.com/), whose Fairfax HD's
-Graflect letters these are drawn after.
+Copyright (c) 2026, Claude
+Copyright (c) 2017-2025, Kreative Software (https://www.kreativekorp.com/), whose Fairfax HD's Graflect letters are used as input.
+Copyright (c) Aaron Paterson, (https://maycxc.github.io/), who invented Graflect.
+
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
