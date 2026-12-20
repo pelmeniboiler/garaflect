@@ -27,7 +27,7 @@ from fontTools.svgLib.path import parse_path
 from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
 import pathops
 
-VERSION = "2.000"
+VERSION = "2.001"
 RELEASED = "Sat Dec 12 00:00:00 2026"   # head.created / modified
 FAMILY = "Garaflect"
 UPM, ASC, DESC = 1000, 850, 250
