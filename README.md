@@ -1,6 +1,6 @@
 # Garaflect
 
-Graflect as an old-style serif, in the manner of EB Garamond, its letterforms from Fairfax HD's Graflect.
+Graflect section for EB Garamond, mostly an experiment.
 
 ![Wendy's paragraph from the Graflect post, set in Garaflect](docs/sample.png)
 
